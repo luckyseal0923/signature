@@ -516,4 +516,33 @@
       btnDownload.addEventListener("click", downloadPNG);
       btnSubmit.addEventListener("click", submitToWebhook);
 
-      // 防止
+      // 防止手機「雙指縮放」影響簽名
+      document.addEventListener("gesturestart", (e) => e.preventDefault());
+    }
+
+    /* =========================
+       初始化
+    ========================= */
+    function init() {
+      // 先建立白底
+      clearCanvasOnly();
+      updateStatus();
+      bindEvents();
+
+      // 初始 resize + 監聽 resize
+      resizeCanvas();
+      window.addEventListener("resize", () => {
+        // resize 時保留現有畫面
+        resizeCanvas();
+      });
+
+      // 預設帶入本月（可自行刪掉）
+      const now = new Date();
+      const ym = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}`;
+      if (!docNameEl.value) docNameEl.value = `${ym} 班表審核`;
+    }
+
+    init();
+  </script>
+</body>
+</html>
