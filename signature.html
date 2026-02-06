@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>手寫簽核（手機可用）</title>
+  <style>
+    :root {
+      --bg: #f5f6f7;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --primary: #2563eb;
+      --danger: #dc2626;
+      --ok: #16a34a;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+
+    .wrap {
+      max-width: 820px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 6px 16px rgba(0,0,0,.06);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      font-size: 18px;
+      margin: 0 0 8px;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.5;
+      margin: 0 0 10px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    @media (min-width: 720px) {
+      .grid {
+        grid-template-columns: 1fr 1fr 1fr;
+      }
+    }
+
+    label {
+      font-size: 13px;
+      color: var(--muted);
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    input, select {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      outline: none;
+      font-size: 14px;
+      background: #fff;
+    }
+
+    input:focus, select:focus {
+      border-color: rgba(37,99,235,.6);
+      box-shadow: 0 0 0 4px rgba(37,99,235,.12);
+    }
+
+    .signWrap {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      background: #fff;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+      background: #fafafa;
+    }
+
+    .leftBtns, .rightBtns {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn:active { transform: translateY(1px); }
+
+    .btn.primary {
+      background: var(--primary);
+      color: #fff;
+      border-color: rgba(37,99,235,.9);
+    }
+
+    .btn.danger {
+      background: var(--danger);
+      color: #fff;
+      border-color: rgba(220,38,38,.9);
+    }
+
+    .btn.ok {
+      background: var(--ok);
+      color: #fff;
+      border-color: rgba(22,163,74,.9);
+    }
+
+    .status {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    canvas {
+      width: 100%;
+      height: 320px;
+      display: block;
+      touch-action: none; /* 重要：避免手機滑動頁面造成斷筆 */
+    }
+
+    .footerNote {
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .msg {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--text);
+      display: none;
+      white-space: pre-wrap;
+    }
+
+    .msg.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>✍️ 手寫簽核（手機可用）</h1>
+      <p class="hint">
+        1) 請先填資料 → 2) 手寫簽名 → 3) 按「送出」或「下載 PNG」<br/>
+        ※ 手機上建議橫放或使用觸控筆；若要接 n8n，請把 Webhook URL 換成你的。
+      </p>
+
+      <div class="grid">
+        <div>
+          <label for="docName">文件/班表名稱</label>
+          <input id="docName" placeholder="例：2026/02 班表審核" />
+        </div>
+        <div>
+          <label for="dept">單位/樓層</label>
+          <input id="dept" placeholder="例：急診 / ICU / 10A" />
+        </div>
+        <div>
+          <label for="name">簽名者姓名</label>
+          <input id="name" placeholder="例：王小明" />
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="signWrap">
+        <div class="toolbar">
+          <div class="leftBtns">
+            <button class="btn danger" id="btnClear">清除</button>
+            <button class="btn" id="btnUndo">復原一步</button>
+            <button class="btn" id="btnDownload">下載 PNG</button>
+          </div>
+          <div class="rightBtns">
+            <span class="status" id="statusText">筆畫：0｜尚未簽名</span>
+            <button class="btn ok" id="btnSubmit">送出簽核</button>
+          </div>
+        </div>
+        <canvas id="pad"></canvas>
+      </div>
+
+      <div class="footerNote">
+        ✅ 你可以把這頁放到 Zeabur / GitHub Pages。<br/>
+        ✅ 若用 LINE 打開：建議用 LIFF 或直接丟網址都可。<br/>
+        🔧 接 n8n：把下方程式的 <b>WEBHOOK_URL</b> 改成你的 n8n Webhook。
+      </div>
+
+      <div class="msg" id="msgBox"></div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================
+       基本設定
+    ========================= */
+    const WEBHOOK_URL = "https://YOUR_N8N_WEBHOOK_URL_HERE"; // ← 改成你的 n8n Webhook URL
+
+    const canvas = document.getElementById("pad");
+    const ctx = canvas.getContext("2d");
+
+    const statusText = document.getElementById("statusText");
+    const msgBox = document.getElementById("msgBox");
+
+    const docNameEl = document.getElementById("docName");
+    const deptEl = document.getElementById("dept");
+    const nameEl = document.getElementById("name");
+
+    const btnClear = document.getElementById("btnClear");
+    const btnUndo = document.getElementById("btnUndo");
+    const btnDownload = document.getElementById("btnDownload");
+    const btnSubmit = document.getElementById("btnSubmit");
+
+    // 讓畫布在不同螢幕也清晰：用 devicePixelRatio 放大內部解析度
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.floor(rect.width * dpr);
+      canvas.height = Math.floor(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // 讓座標用 CSS 像素
+      redrawFromCurrentImage();
+    }
+
+    /* =========================
+       簽名筆跡狀態（支援 Undo）
+    ========================= */
+    let drawing = false;
+    let strokes = 0;
+    let hasInk = false;
+
+    // 用影像快照做 Undo（簡單穩）
+    const history = []; // 存 dataURL
+    const MAX_HISTORY = 25;
+
+    function snapshot() {
+      try {
+        const dataURL = canvas.toDataURL("image/png");
+        history.push(dataURL);
+        if (history.length > MAX_HISTORY) history.shift();
+      } catch (e) {}
+    }
+
+    function restoreFromDataURL(dataURL) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          clearCanvasOnly();
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve();
+        };
+        img.src = dataURL;
+      });
+    }
+
+    function redrawFromCurrentImage() {
+      // resize 後如果有畫過，重繪最後一張快照，避免縮放時清空
+      if (history.length > 0) {
+        restoreFromDataURL(history[history.length - 1]).then(() => {});
+      } else {
+        clearCanvasOnly();
+      }
+    }
+
+    /* =========================
+       畫筆設定
+    ========================= */
+    function setPenStyle() {
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#111827";
+    }
+
+    function clearCanvasOnly() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      // 底色白（確保下載 PNG 背景不是透明）
+      ctx.save();
+      ctx.globalCompositeOperation = "destination-over";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.restore();
+    }
+
+    function resetAll() {
+      history.length = 0;
+      strokes = 0;
+      hasInk = false;
+      clearCanvasOnly();
+      updateStatus();
+      msg("");
+    }
+
+    function updateStatus() {
+      statusText.textContent = `筆畫：${strokes}｜${hasInk ? "已簽名" : "尚未簽名"}`;
+    }
+
+    function msg(text) {
+      if (!text) {
+        msgBox.classList.remove("show");
+        msgBox.textContent = "";
+        return;
+      }
+      msgBox.classList.add("show");
+      msgBox.textContent = text;
+    }
+
+    /* =========================
+       座標取得（支援 Mouse/Touch/Pointer）
+    ========================= */
+    function getPoint(e) {
+      const rect = canvas.getBoundingClientRect();
+      let clientX, clientY;
+
+      if (e.touches && e.touches[0]) {
+        clientX = e.touches[0].clientX;
+        clientY = e.touches[0].clientY;
+      } else {
+        clientX = e.clientX;
+        clientY = e.clientY;
+      }
+
+      return {
+        x: clientX - rect.left,
+        y: clientY - rect.top
+      };
+    }
+
+    function startDraw(e) {
+      e.preventDefault();
+      drawing = true;
+      setPenStyle();
+
+      // 開始前先存快照，方便 Undo 回到上一狀態
+      snapshot();
+
+      const p = getPoint(e);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+    }
+
+    function moveDraw(e) {
+      if (!drawing) return;
+      e.preventDefault();
+      const p = getPoint(e);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      hasInk = true;
+    }
+
+    function endDraw(e) {
+      if (!drawing) return;
+      e.preventDefault();
+      drawing = false;
+      strokes += 1;
+      updateStatus();
+    }
+
+    /* =========================
+       下載 PNG（可直接用）
+    ========================= */
+    function downloadPNG() {
+      if (!hasInk) {
+        alert("目前簽名是空白，請先手寫簽名。");
+        return;
+      }
+      const docName = (docNameEl.value || "signature").trim().replace(/[\\/:*?"<>|]/g, "_");
+      const name = (nameEl.value || "unknown").trim().replace(/[\\/:*?"<>|]/g, "_");
+      const filename = `${docName}_${name}.png`;
+
+      const a = document.createElement("a");
+      a.href = canvas.toDataURL("image/png");
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    /* =========================
+       送出到 n8n Webhook
+       - 送出 JSON：
+         {
+           docName, dept, name,
+           signedAtISO,
+           imageBase64 (dataURL)
+         }
+    ========================= */
+    async function submitToWebhook() {
+      const docName = (docNameEl.value || "").trim();
+      const dept = (deptEl.value || "").trim();
+      const name = (nameEl.value || "").trim();
+
+      if (!docName || !dept || !name) {
+        alert("請先填寫：文件/班表名稱、單位/樓層、簽名者姓名。");
+        return;
+      }
+      if (!hasInk) {
+        alert("目前簽名是空白，請先手寫簽名。");
+        return;
+      }
+      if (!WEBHOOK_URL || WEBHOOK_URL.includes("YOUR_N8N_WEBHOOK_URL_HERE")) {
+        alert("你尚未設定 n8n Webhook URL。\n請把程式碼最上方 WEBHOOK_URL 改成你的網址。");
+        return;
+      }
+
+      btnSubmit.disabled = true;
+      btnSubmit.textContent = "送出中...";
+
+      const payload = {
+        docName,
+        dept,
+        name,
+        signedAtISO: new Date().toISOString(),
+        imageBase64: canvas.toDataURL("image/png")
+      };
+
+      try {
+        const res = await fetch(WEBHOOK_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        const text = await res.text().catch(() => "");
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}\n${text || "(no body)"}`);
+        }
+
+        msg(`✅ 已送出簽核\n- 文件：${docName}\n- 單位：${dept}\n- 簽名者：${name}\n- 時間：${new Date().toLocaleString("zh-TW")}\n\n伺服器回應：\n${text || "(ok)"}`);
+      } catch (err) {
+        msg(`❌ 送出失敗\n${String(err)}`);
+        alert("送出失敗：請確認 Webhook URL、n8n 是否可公開存取、以及瀏覽器網路狀態。");
+      } finally {
+        btnSubmit.disabled = false;
+        btnSubmit.textContent = "送出簽核";
+      }
+    }
+
+    /* =========================
+       Undo / Clear
+    ========================= */
+    async function undo() {
+      if (history.length === 0) {
+        alert("沒有可復原的步驟。");
+        return;
+      }
+      // 取出最後一張快照（開始畫之前存的）
+      const last = history.pop();
+      await restoreFromDataURL(last);
+
+      // strokes 粗略減 1（因為每次 endDraw +1）
+      if (strokes > 0) strokes -= 1;
+
+      // 重新判斷是否空白：用簡單策略（history>0 或 strokes>0 視為可能有字）
+      // 更精準可做像素掃描，但對新手來說先不要增加複雜度。
+      hasInk = strokes > 0 || history.length > 0;
+      updateStatus();
+    }
+
+    function clearAll() {
+      if (!confirm("確定要清除簽名嗎？")) return;
+      resetAll();
+    }
+
+    /* =========================
+       事件綁定（Mouse + Touch）
+    ========================= */
+    function bindEvents() {
+      // Mouse
+      canvas.addEventListener("mousedown", startDraw);
+      canvas.addEventListener("mousemove", moveDraw);
+      window.addEventListener("mouseup", endDraw);
+
+      // Touch
+      canvas.addEventListener("touchstart", startDraw, { passive: false });
+      canvas.addEventListener("touchmove", moveDraw, { passive: false });
+      window.addEventListener("touchend", endDraw, { passive: false });
+
+      // Buttons
+      btnClear.addEventListener("click", clearAll);
+      btnUndo.addEventListener("click", undo);
+      btnDownload.addEventListener("click", downloadPNG);
+      btnSubmit.addEventListener("click", submitToWebhook);
+
+      // 防止
